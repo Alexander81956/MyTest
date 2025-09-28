@@ -1,0 +1,51 @@
+spring:
+  application:
+    name: crypto-pulse
+  profiles:
+    active: local
+
+  datasource:
+    url: jdbc:postgresql://localhost:5433/crypto_pulse
+    username: postgres
+    password: postgres
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: none   # схему создаём только миграциями
+
+  liquibase:
+    enabled: true
+    change-log: classpath:db/changelog/db.changelog-master.yaml
+
+  spring:
+    data:
+      redis:
+        host: localhost
+        port: 6379
+
+
+  kafka:
+    bootstrap-servers: localhost:9092
+
+  rabbitmq:
+    host: localhost
+    port: 5672
+    username: guest
+    password: guest
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: when_authorized
+  health:
+    redis.enabled: true
+    rabbit.enabled: true
+    kafka.enabled: true
+    db.enabled: true

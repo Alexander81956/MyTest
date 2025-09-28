@@ -1,0 +1,76 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: cp-postgres
+    environment:
+      POSTGRES_DB: crypto_pulse
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports: ["5433:5432"]
+    volumes: [ "cp_pg_data:/var/lib/postgresql/data" ]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d crypto_pulse"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7
+    container_name: cp-redis
+    command: ["redis-server", "--appendonly", "yes"]
+    ports: ["6379:6379"]
+    volumes: [ "cp_redis_data:/data" ]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: cp-rabbit
+    ports: ["5672:5672","15672:15672"] # UI на 15672
+    healthcheck:
+      test: ["CMD-SHELL", "rabbitmq-diagnostics -q ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  kafka:
+    image: bitnami/kafka:3.7
+    container_name: cp-kafka
+    environment:
+      - KAFKA_ENABLE_KRAFT=yes
+      - KAFKA_CFG_PROCESS_ROLES=broker,controller
+      - KAFKA_CFG_NODE_ID=1
+      - KAFKA_CFG_CONTROLLER_QUORUM_VOTERS=1@localhost:9093
+      - KAFKA_CFG_LISTENERS=PLAINTEXT://:9092,CONTROLLER://:9093
+      # важно для macOS: клиенты на хосте будут подключаться по этому адресу
+      - KAFKA_CFG_ADVERTISED_LISTENERS=PLAINTEXT://host.docker.internal:9092
+      - KAFKA_CFG_LISTENER_SECURITY_PROTOCOL_MAP=CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      - KAFKA_CFG_CONTROLLER_LISTENER_NAMES=CONTROLLER
+      - KAFKA_CFG_AUTO_CREATE_TOPICS_ENABLE=true
+      - KAFKA_CFG_LOG_DIRS=/tmp/kraft-combined-logs
+    ports:
+      - "9092:9092"
+      - "9093:9093"
+    healthcheck:
+      # более стабильная проверка, чем metadata-quorum
+      test: [ "CMD-SHELL", "bash -c 'unset KAFKA_OPTS; /opt/bitnami/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1'" ]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+
+  kafdrop:
+    image: obsidiandynamics/kafdrop:latest
+    container_name: cp-kafdrop
+    depends_on:
+      kafka: { condition: service_healthy }
+    environment:
+      - KAFKA_BROKERCONNECT=localhost:9092
+    ports: ["9000:9000"]
+
+volumes:
+  cp_pg_data:
+  cp_redis_data:
